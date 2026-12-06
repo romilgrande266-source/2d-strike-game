@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: mini-strike-online-api
+    runtime: docker
+    dockerfilePath: ./online_server/Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: GAME_SERVER_ADDRESS
+        value: ""
