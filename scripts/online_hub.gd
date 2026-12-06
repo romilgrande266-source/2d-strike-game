@@ -1,7 +1,8 @@
 extends Control
 ## Internet social/matchmaking lobby. Requires online_server/server.js deployed over HTTPS.
 ## Log in with a username and password. The session token stays on this device until you log out.
-## The password is sent to the server and never saved.
+## The password is sent to the server. With "Save password" on (the default), it is also kept in the config
+## file on this device, so the login box fills itself in after logging out. Turn it off on a shared device.
 const UiFx = preload("res://scripts/ui_fx.gd")
 const MapData = preload("res://scripts/map_data.gd")
 const CFG_PATH := "user://mini_strike_online.cfg"
@@ -23,6 +24,9 @@ var _friends: VBoxContainer
 var _requests: VBoxContainer
 var _room_panel: VBoxContainer
 var _room_info: Label
+var _remember: CheckBox          # "Save password on this device"
+var saved_password := ""         # kept on this device while "Save password" is on
+var _pending_password := ""      # the password of the login or register now in flight; saved only if it works
 var _timer: Timer
 var _busy := false
 var _joining := false
@@ -88,6 +92,13 @@ func _ready() -> void:
 	_password.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_password.text_submitted.connect(func(_t): _login())
 	profile.add_child(_password)
+	_remember = CheckBox.new()
+	_remember.text = "Save password on this device"
+	_remember.button_pressed = true
+	_remember.toggled.connect(func(on: bool):
+		if not on: saved_password = ""  # unchecked: forget the saved password at once
+		_save_config())
+	content.add_child(_remember)
 	var auth_row := HBoxContainer.new()
 	content.add_child(auth_row)
 	auth_row.add_child(_button("LOG IN", _login))
@@ -177,14 +188,19 @@ func _load_config() -> void:
 			api_base=saved
 		token=str(c.get_value("online","token",""))
 		username=str(c.get_value("online","username",username))
+		saved_password=str(c.get_value("online","password",""))
+		_remember.set_pressed_no_signal(bool(c.get_value("online","remember",true)))
 	_api.text=api_base
 	_username.text=username
+	_password.text=saved_password
 
 func _save_config() -> void:
 	var c:=ConfigFile.new()
 	c.set_value("online","api",api_base)
 	c.set_value("online","token",token)
 	c.set_value("online","username",username)
+	c.set_value("online","remember",_remember.button_pressed)
+	c.set_value("online","password",saved_password)
 	c.save(CFG_PATH)
 
 func _refresh_who() -> void:
@@ -205,12 +221,15 @@ func _request(method: int, path: String, data: Dictionary, callback: Callable) -
 	if api_base.contains("YOUR-SERVER"):
 		_status.text="Set your deployed server URL first."
 		return
-	_last={"method":method,"path":path,"data":data,"callback":callback}
+	_last={"method":method,"path":path,"data":data,"callback":callback,"session":token}
 	_wake_try=0
 	_send_last()
 
 ## Sends the request in _last. It is sent again while the server wakes up.
 func _send_last() -> void:
+	if _stale():  # the player logged out while this request waited to be sent again
+		_busy=false
+		return
 	_busy=true
 	_callback=_last.callback
 	var headers=PackedStringArray(["Content-Type: application/json"])
@@ -222,11 +241,17 @@ func _send_last() -> void:
 		_busy=false
 		_status.text="Could not start request (error %d)." % err
 
-## A request that can be sent again while the server wakes up: reads and the login. Register and logout
-## are not repeated, because the first try may already have worked.
+## A request that can be sent again while the server wakes up: reads and the login. Register is not
+## repeated, because the first try may already have worked.
 func _can_wake_retry() -> bool:
 	var safe: bool = _last.method==HTTPClient.METHOD_GET or _last.path=="/api/login"
 	return safe and _wake_try < WAKE_RETRY_S.size()
+
+## True when the request was started under a session that has since ended (logout, or a new login).
+## Its answer is dropped, so an old list cannot appear on screen after logging out.
+func _stale() -> bool:
+	var p := str(_last.path)
+	return p != "/api/login" and p != "/api/register" and str(_last.session) != token
 
 ## Forgets the session on this device: the token, the room and the lists the server sent.
 func _end_session(msg: String) -> void:
@@ -237,6 +262,7 @@ func _end_session(msg: String) -> void:
 	_clear(_results)
 	_clear(_friends)
 	_clear(_requests)
+	_password.text = saved_password  # the login box fills itself in again
 	_save_config()
 	_refresh_who()
 	_status.text = msg
@@ -249,6 +275,9 @@ func _forget_room() -> void:
 	_status.text = "That room is gone. The server may have restarted. Create or join a room again."
 
 func _on_request_completed(result: int, code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if _stale():
+		_busy=false
+		return
 	# A free Render server sleeps and takes about a minute to wake up. Wait and send again instead of failing.
 	var unreachable := result!=HTTPRequest.RESULT_SUCCESS or code==502 or code==503 or code==504
 	if unreachable and _can_wake_retry():
@@ -260,14 +289,11 @@ func _on_request_completed(result: int, code: int, _headers: PackedStringArray, 
 	_busy=false
 	var path := str(_last.path)
 	if unreachable:
-		if path=="/api/logout":
-			_end_session("Logged out on this device. The server did not answer, so it will end the session when it wakes up.")
-		else:
-			_status.text="No answer from the server. It may be waking up, so try again in a minute."
+		_status.text="No answer from the server. It may be waking up, so try again in a minute."
 		return
 	# The server does not know this session (it restarted, or the session ended): log in again.
 	if code==401 and token!="" and path!="/api/login" and path!="/api/register":
-		_end_session("Logged out on this device." if path=="/api/logout" else "Your session has ended. Log in again.")
+		_end_session("Your session has ended. Log in again.")
 		return
 	var parsed=JSON.parse_string(body.get_string_from_utf8())
 	if not parsed is Dictionary:
@@ -278,6 +304,8 @@ func _on_request_completed(result: int, code: int, _headers: PackedStringArray, 
 			_forget_room()
 		else:
 			_status.text=str(parsed.get("error","Request failed."))
+			# The list on screen may be old (the request was already answered or cancelled), so load the server's list.
+			if path=="/api/friends/respond": _refresh_friends()
 		return
 	if _callback.is_valid(): _callback.call(parsed)
 
@@ -301,12 +329,16 @@ func _auth(path: String) -> void:
 		_status.text="Password must be at least 6 characters."
 		return
 	username = name_text
+	_pending_password = pw
 	_request(HTTPClient.METHOD_POST, path, {"username": username, "password": pw}, _on_session_started)
 
 func _on_session_started(d: Dictionary) -> void:
 	token = str(d.token)
 	var p: Dictionary = d.get("player", {})
 	username = str(p.get("username", username))
+	# The login box is cleared now. With "Save password" on, the password is kept for next time.
+	saved_password = _pending_password if _remember.button_pressed else ""
+	_pending_password = ""
 	_password.text = ""
 	_save_config()
 	_refresh_who()
@@ -325,11 +357,21 @@ func _resume() -> void:
 		_refresh_friends()
 	)
 
+## Logs out at once on this device, even while the server is asleep or busy. The server is told in the
+## background. If that message never arrives, the server ends the session after a day without a request.
 func _logout() -> void:
 	if token == "":
 		_status.text = "You are already logged out."
 		return
-	_request(HTTPClient.METHOD_POST, "/api/logout", {}, func(_d): _end_session("Logged out."))
+	var old_token := token
+	_end_session("Logged out.")
+	var h := HTTPRequest.new()
+	h.timeout = 12.0
+	add_child(h)
+	h.request_completed.connect(func(_r: int, _c: int, _hd: PackedStringArray, _b: PackedByteArray): h.queue_free())
+	var headers := PackedStringArray(["Content-Type: application/json", "X-Player-Token: " + old_token])
+	if h.request(_clean_url(api_base) + "/api/logout", headers, HTTPClient.METHOD_POST, "{}") != OK:
+		h.queue_free()
 
 func _search_players() -> void:
 	if token=="": _status.text="Log in first."; return
