@@ -243,14 +243,16 @@ The main menu now has **ONLINE (INTERNET)**. This opens `scenes/online_hub.tscn`
 2. Create a Render **Web Service** from that repository, using the included `online_server/Dockerfile` (or deploy as a Node service with `node online_server/server.js`).
 3. Set the health check path to `/health`. Render supplies `PORT`.
 4. Copy the HTTPS service URL.
-5. In Godot, run the game, choose **ONLINE (INTERNET)**, paste the HTTPS URL into the server field, press **SET SERVER**, enter a username and press **CONNECT / REGISTER**.
-6. Share the same service URL with other players. User tokens are saved locally in `user://mini_strike_online.cfg`.
+5. In Godot, run the game, choose **ONLINE (INTERNET)**, paste the HTTPS URL into the server field, press **SET SERVER**, then enter a username and a password (6+ characters). Press **REGISTER** the first time, and **LOG IN** after that. **LOG OUT** ends the session.
+6. Share the same service URL with other players. The session token is saved locally in `user://mini_strike_online.cfg` so the hub logs you back in; the password is never saved.
+
+In the room, the host picks the **MODE**, **MAP** (any of the 13 playable maps), **BOTS** and **TEAM** size. Every gun fires automatically (offline, LAN and internet): hold FIRE to keep shooting.
 
 ### Important networking boundary
 
 This update implements the **internet account-presence, player lookup, friend-request, invitation, and room-management API**. It does **not** turn the existing ENet LAN game transport into internet gameplay. The existing `scripts/net.gd` still hosts matches on a player's device over direct ENet UDP (port 24580), and the online room API currently returns a `gameServer` field but does not run a dedicated Godot game process. Therefore real internet movement/shooting replication, server-side hit validation, bomb-state authority, NAT traversal/relay, and secure persistent accounts are **not yet implemented by this update**. A headless dedicated Godot ENet game server now exists (see `dedicated_server/README.md`). The online room API still does not start or hand out game servers, and the online hub does not connect to them yet. Do not advertise the online rooms as playable internet matches until that integration is done.
 
-The API currently keeps its data in memory. A service restart clears registered players, friends, requests, and rooms. For a public release, add PostgreSQL/Redis persistence, password/account recovery, rate limits, TLS-only enforcement, moderation/reporting, and anti-abuse controls. This is a functional prototype service, not a production-secure identity system.
+The API currently keeps its data in memory. A service restart clears accounts (so players must register again), friends, requests, and rooms. A free Render instance sleeps after inactivity, which also clears them. For a public release, add PostgreSQL/Redis persistence, password/account recovery, rate limits, TLS-only enforcement, moderation/reporting, and anti-abuse controls. This is a functional prototype service, not a production-secure identity system.
 
 ### Current game modes
 
