@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: 2d-strike-game
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: .
+    dockerfilePath: ./Dockerfile
+    envVars:
+      - key: STRIKE_TICKET_SECRET
+        fromService:
+          type: web
+          name: 2d-strike-online-api
+          envVarKey: GAME_TICKET_SECRET
