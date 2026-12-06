@@ -87,7 +87,7 @@ Pass options after `--` on the command line, or set the environment variable in 
 | `--room=NNNN` | random (printed) | 4-digit Room ID players must type [`STRIKE_ROOM`] |
 | `--port=24580` | 24580 | UDP port [`STRIKE_PORT`] |
 | `--mode=bomb` | bomb | `bomb` or `tdm` [`STRIKE_MODE`] |
-| `--map=0` | 0 | 0, 1 or 2 [`STRIKE_MAP`] |
+| `--map=0` | 0 | 0 to 12 [`STRIKE_MAP`] |
 | `--team-size=5` | 5 | Players per side, 1 to 5 [`STRIKE_TEAM_SIZE`] |
 | `--rounds=8` | 8 | Rounds to win, bomb mode [`STRIKE_ROUNDS`] |
 | `--kill-limit=30` | 30 | Kills to win, team deathmatch [`STRIKE_KILL_LIMIT`] |
