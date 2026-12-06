@@ -74,8 +74,10 @@ async function handler(req,res){
   const token=openSession(acc.username);
   return send(res,200,{ok:true,token,player:playerView(acc.username),room:currentRoom(token)});
  }
+ // Logout always succeeds, even when the session is already gone (the server restarted or it expired),
+ // so the player can always log out on this device.
+ if(path==="/api/logout"&&req.method==="POST"){ const who=sessionFor(req); if(who){ leaveRoom(who); sessions.delete(who.token); } return send(res,200,{ok:true,message:"Logged out."}); }
  const me=sessionFor(req); if(!me)return fail(res,"Log in first.",401);
- if(path==="/api/logout"&&req.method==="POST"){ leaveRoom(me); sessions.delete(me.token); return send(res,200,{ok:true,message:"Logged out."}); }
  if(path==="/api/me"&&req.method==="GET")return send(res,200,{ok:true,player:playerView(me.username),room:currentRoom(me.token)});
  if(path==="/api/players"&&req.method==="GET"){
   const q=String(url.searchParams.get("username")||"").toLowerCase();
