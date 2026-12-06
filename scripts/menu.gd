@@ -968,7 +968,7 @@ func _build_help() -> void:
 	l.custom_minimum_size = Vector2(800, 0)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.add_theme_font_size_override("font_size", 19)
-	l.text = "BOMB DEFUSAL\nTerrorists plant the bomb on site A or B (stand in the zone, hold USE). Counter-Terrorists stop them or defuse it. Buy weapons in the 5 second freeze time. First to win the set number of rounds wins.\n\n" \
+	l.text = "BOMB DEFUSAL\nTerrorists plant the bomb on site A or B (stand in the zone, hold USE). Counter-Terrorists stop them or defuse it. Buy weapons in the 10 second freeze time. First to win the set number of rounds wins.\n\n" \
 		+ "TEAM DEATHMATCH\nGet kills for your team. You respawn after 3 seconds.\n\n" \
 		+ "PLAY ON LAN\nThe host taps PLAY ON LAN, then CREATE ROOM. The room shows a 4-digit Room ID and the host's IP address. Other players type the Room ID and tap JOIN, or pick the room from the list (same Wi-Fi or hotspot, no internet needed). If that fails, type the host's IP and tap JOIN. Tap Set ready to tell the others you are set. Up to 10 players. Empty seats are filled by bots unless the host turns Bots off. A disconnected player's seat stays with a bot until they reconnect.\n\n" \
 		+ "KEYBOARD + MOUSE\nWASD move | Mouse aim | Left click fire | Right click aim (tighter spread, zoom) | Space jump | R reload | E hold to plant/defuse | 1-3 or wheel weapons | B buy | Z radio | Tab scoreboard | Shift walk | C crouch | Ctrl sprint | G grenade | V emote | Esc pause\n\n" \

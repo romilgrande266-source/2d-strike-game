@@ -16,7 +16,7 @@ const TouchControls = preload("res://scripts/touch_controls.gd")
 const KillNotice = preload("res://scripts/kill_notice.gd")
 const Spectate = preload("res://scripts/spectate.gd")
 
-const FREEZE_TIME := 5.0
+const FREEZE_TIME := 10.0  # buy time at the start of each bomb round (the buy menu countdown)
 const ROUND_TIME := 100.0
 const ROUND_END_TIME := 4.5
 const BOMB_TIME := 35.0

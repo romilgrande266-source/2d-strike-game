@@ -8,7 +8,7 @@ extends SceneTree
 ##   --room=NNNN       4-digit Room ID players must type [STRIKE_ROOM]. Random if left out; it is printed.
 ##   --port=24580      UDP port [STRIKE_PORT]
 ##   --mode=bomb       bomb or tdm [STRIKE_MODE]. Deathmatch and Arms Race are offline-only modes.
-##   --map=0           0, 1 or 2 [STRIKE_MAP]
+##   --map=0           0 to 12 (the playable maps in the match list) [STRIKE_MAP]
 ##   --team-size=5     players per side, 1 to 5 [STRIKE_TEAM_SIZE]
 ##   --rounds=8        rounds to win in bomb mode [STRIKE_ROUNDS]
 ##   --kill-limit=30   kills to win in team deathmatch [STRIKE_KILL_LIMIT]
@@ -22,6 +22,7 @@ extends SceneTree
 ##
 ## Log lines start with DEDICATED_ so they are easy to find.
 
+const MapData = preload("res://scripts/map_data.gd")
 const DEFAULTS := {"room": "", "port": "24580", "mode": "bomb", "map": "0", "team-size": "5", "rounds": "8", "kill-limit": "30", "difficulty": "2", "bots": "1", "transport": "enet"}
 const ENV_NAMES := {"room": "STRIKE_ROOM", "port": "STRIKE_PORT", "mode": "STRIKE_MODE", "map": "STRIKE_MAP", "team-size": "STRIKE_TEAM_SIZE", "rounds": "STRIKE_ROUNDS", "kill-limit": "STRIKE_KILL_LIMIT", "difficulty": "STRIKE_DIFFICULTY", "bots": "STRIKE_BOTS", "transport": "STRIKE_TRANSPORT"}
 
@@ -54,7 +55,7 @@ func _start() -> void:
 		return
 	var settings := {
 		"mode": mode,
-		"map": clampi(int(_opt(args, "map")), 0, 2),
+		"map": clampi(int(_opt(args, "map")), 0, MapData.count() - 1),
 		"team_size": clampi(int(_opt(args, "team-size")), 1, 5),
 		"rounds": clampi(int(_opt(args, "rounds")), 1, 15),
 		"kill_limit": clampi(int(_opt(args, "kill-limit")), 5, 100),

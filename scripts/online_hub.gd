@@ -1,6 +1,9 @@
 extends Control
 ## Internet social/matchmaking lobby. Requires online_server/server.js deployed over HTTPS.
+## Log in with a username and password. The session token stays on this device until you log out.
+## The password is sent to the server and never saved.
 const UiFx = preload("res://scripts/ui_fx.gd")
+const MapData = preload("res://scripts/map_data.gd")
 const CFG_PATH := "user://mini_strike_online.cfg"
 var api_base := "https://twod-strike-online-api.onrender.com"
 var token := ""
@@ -10,7 +13,9 @@ var room_data: Dictionary = {}
 var _http: HTTPRequest
 var _callback: Callable
 var _status: Label
+var _who: Label
 var _username: LineEdit
+var _password: LineEdit
 var _api: LineEdit
 var _search: LineEdit
 var _results: VBoxContainer
@@ -24,7 +29,6 @@ var _joining := false
 var _joining_ms := 0
 const WAKE_RETRY_S := [3.0, 5.0, 8.0, 12.0, 15.0, 15.0, 15.0]  # waits between tries while a free Render server wakes up (about a minute)
 var _last: Dictionary = {}       # the request in flight, kept so it can be sent again
-var _retry_req: Dictionary = {}  # the request that got a 401, sent again after logging in
 var _wake_try := 0               # wake-up retries used by the current request
 
 func _ready() -> void:
@@ -53,7 +57,7 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", Color(0.96,0.63,0.16))
 	root.add_child(title)
 	_status = Label.new()
-	_status.text = "Connect to your deployed online service."
+	_status.text = "Set the server, then log in or register."
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_status)
 	var scroll := ScrollContainer.new()
@@ -78,7 +82,19 @@ func _ready() -> void:
 	_username.text = username
 	_username.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	profile.add_child(_username)
-	profile.add_child(_button("CONNECT / REGISTER", _register))
+	_password = LineEdit.new()
+	_password.placeholder_text = "Password (6+ characters)"
+	_password.secret = true
+	_password.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_password.text_submitted.connect(func(_t): _login())
+	profile.add_child(_password)
+	var auth_row := HBoxContainer.new()
+	content.add_child(auth_row)
+	auth_row.add_child(_button("LOG IN", _login))
+	auth_row.add_child(_button("REGISTER", _register))
+	auth_row.add_child(_button("LOG OUT", _logout))
+	_who = _plain("")
+	content.add_child(_who)
 	content.add_child(_section("PLAYER SEARCH"))
 	var sr := HBoxContainer.new()
 	content.add_child(sr)
@@ -117,9 +133,10 @@ func _ready() -> void:
 	root.add_child(backrow)
 	backrow.add_child(_button("BACK TO MAIN MENU", func(): get_tree().change_scene_to_file("res://scenes/menu.tscn")))
 	_load_config()
+	_refresh_who()
 	if token != "":
-		_status.text = "Connecting as %s..." % username
-		_register()  # reconnect with the saved session, so the player does not have to tap CONNECT again
+		_status.text = "Checking your saved login as %s..." % username
+		_resume()  # the saved session is checked, so the player does not have to log in again
 	_timer = Timer.new()
 	_timer.wait_time = 15.0
 	_timer.timeout.connect(_poll)
@@ -170,6 +187,9 @@ func _save_config() -> void:
 	c.set_value("online","username",username)
 	c.save(CFG_PATH)
 
+func _refresh_who() -> void:
+	_who.text = ("Logged in as %s" % username) if token != "" else "Logged out. Log in or register to use friends and rooms."
+
 func _set_server() -> void:
 	api_base=_clean_url(_api.text)
 	if not api_base.begins_with("https://") and not api_base.begins_with("http://"):
@@ -189,7 +209,7 @@ func _request(method: int, path: String, data: Dictionary, callback: Callable) -
 	_wake_try=0
 	_send_last()
 
-## Sends the request in _last. It is sent again while the server wakes up, and after logging in again.
+## Sends the request in _last. It is sent again while the server wakes up.
 func _send_last() -> void:
 	_busy=true
 	_callback=_last.callback
@@ -202,27 +222,24 @@ func _send_last() -> void:
 		_busy=false
 		_status.text="Could not start request (error %d)." % err
 
-## A request that can be sent again while the server wakes up: reads, and the login itself.
+## A request that can be sent again while the server wakes up: reads and the login. Register and logout
+## are not repeated, because the first try may already have worked.
 func _can_wake_retry() -> bool:
-	var safe: bool = _last.method==HTTPClient.METHOD_GET or _last.path=="/api/register"
+	var safe: bool = _last.method==HTTPClient.METHOD_GET or _last.path=="/api/login"
 	return safe and _wake_try < WAKE_RETRY_S.size()
 
-## The server forgot this player (it restarted or slept, and that clears its memory). Logs in again
-## with the saved username and token, then sends the request that failed.
-func _relog() -> void:
-	_retry_req = _last.duplicate()
-	_retry_req["relogged"] = true
-	_last = {"method": HTTPClient.METHOD_POST, "path": "/api/register", "data": {"username": username, "token": token}, "callback": _relog_done}
-	_wake_try = 0
-	_send_last()
-
-func _relog_done(d: Dictionary) -> void:
-	token = str(d.token)
+## Forgets the session on this device: the token, the room and the lists the server sent.
+func _end_session(msg: String) -> void:
+	token = ""
+	room_data = {}
+	room_id = ""
+	_clear(_room_panel)
+	_clear(_results)
+	_clear(_friends)
+	_clear(_requests)
 	_save_config()
-	_status.text = "Reconnected as %s." % username
-	_restore_room(d)
-	_last = _retry_req
-	_send_last()
+	_refresh_who()
+	_status.text = msg
 
 ## The room is gone on the server (it restarted, or it closed). Drops it on this screen too.
 func _forget_room() -> void:
@@ -241,18 +258,23 @@ func _on_request_completed(result: int, code: int, _headers: PackedStringArray, 
 			if is_instance_valid(self): _send_last())
 		return  # _busy stays true while waiting, so no other request can take this one's place
 	_busy=false
+	var path := str(_last.path)
 	if unreachable:
-		_status.text="No answer from the server. It may be waking up, so try again in a minute."
+		if path=="/api/logout":
+			_end_session("Logged out on this device. The server did not answer, so it will end the session when it wakes up.")
+		else:
+			_status.text="No answer from the server. It may be waking up, so try again in a minute."
 		return
-	if code==401 and token!="" and _last.path!="/api/register" and not _last.get("relogged",false):
-		_relog()
+	# The server does not know this session (it restarted, or the session ended): log in again.
+	if code==401 and token!="" and path!="/api/login" and path!="/api/register":
+		_end_session("Logged out on this device." if path=="/api/logout" else "Your session has ended. Log in again.")
 		return
 	var parsed=JSON.parse_string(body.get_string_from_utf8())
 	if not parsed is Dictionary:
 		_status.text="Server returned an invalid response."
 		return
 	if code<200 or code>=300:
-		if code==404 and _last.method==HTTPClient.METHOD_GET and str(_last.path).begins_with("/api/rooms/"):
+		if code==404 and _last.method==HTTPClient.METHOD_GET and path.begins_with("/api/rooms/"):
 			_forget_room()
 		else:
 			_status.text=str(parsed.get("error","Request failed."))
@@ -260,17 +282,57 @@ func _on_request_completed(result: int, code: int, _headers: PackedStringArray, 
 	if _callback.is_valid(): _callback.call(parsed)
 
 func _register() -> void:
-	username=_username.text.strip_edges()
-	_request(HTTPClient.METHOD_POST,"/api/register",{"username":username,"token":token},func(d):
-		token=str(d.token)
-		_save_config()
-		_status.text="Connected as %s. Internet social services are online." % username
+	_auth("/api/register")
+
+func _login() -> void:
+	_auth("/api/login")
+
+## Sends the username and password to /api/register or /api/login. The password is only sent, never saved.
+func _auth(path: String) -> void:
+	if token != "":
+		_status.text="You are already logged in as %s. Log out first." % username
+		return
+	var name_text := _username.text.strip_edges()
+	var pw := _password.text
+	if name_text.length() < 3:
+		_status.text="Username must be 3–16 characters."
+		return
+	if pw.length() < 6:
+		_status.text="Password must be at least 6 characters."
+		return
+	username = name_text
+	_request(HTTPClient.METHOD_POST, path, {"username": username, "password": pw}, _on_session_started)
+
+func _on_session_started(d: Dictionary) -> void:
+	token = str(d.token)
+	var p: Dictionary = d.get("player", {})
+	username = str(p.get("username", username))
+	_password.text = ""
+	_save_config()
+	_refresh_who()
+	_status.text = "Logged in as %s. Internet social services are online." % username
+	_restore_room(d)
+	_refresh_friends()
+
+## Checks the saved session when the hub opens. If the server has forgotten it, the player logs in again.
+func _resume() -> void:
+	_request(HTTPClient.METHOD_GET, "/api/me", {}, func(d):
+		var p: Dictionary = d.get("player", {})
+		username = str(p.get("username", username))
+		_refresh_who()
+		_status.text = "Logged in as %s." % username
 		_restore_room(d)
 		_refresh_friends()
 	)
 
+func _logout() -> void:
+	if token == "":
+		_status.text = "You are already logged out."
+		return
+	_request(HTTPClient.METHOD_POST, "/api/logout", {}, func(_d): _end_session("Logged out."))
+
 func _search_players() -> void:
-	if token=="": _status.text="Connect / register first."; return
+	if token=="": _status.text="Log in first."; return
 	var q=_search.text.uri_encode()
 	_request(HTTPClient.METHOD_GET,"/api/players?username="+q,{},func(d):
 		_clear(_results)
@@ -313,16 +375,16 @@ func _refresh_friends() -> void:
 				var invited_room=str(req.get("roomId",""))
 				row.add_child(_button("JOIN ROOM",func(): _join_room(invited_room)))
 			else:
-				var from=str(req.get("fromToken",""))
-				row.add_child(_button("ACCEPT",func(): _respond(from,true)))
-				row.add_child(_button("REJECT",func(): _respond(from,false)))
+				var from_name=str(req.get("fromName",""))
+				row.add_child(_button("ACCEPT",func(): _respond(from_name,true)))
+				row.add_child(_button("REJECT",func(): _respond(from_name,false)))
 			_requests.add_child(row)
 		if _friends.get_child_count()==0:_friends.add_child(_plain("No friends yet. Search a username to add friends."))
 		if _requests.get_child_count()==0:_requests.add_child(_plain("No pending requests."))
 	)
 
-func _respond(from: String, accept: bool) -> void:
-	_request(HTTPClient.METHOD_POST,"/api/friends/respond",{"fromToken":from,"accept":accept},func(d): _status.text=str(d.message);_refresh_friends())
+func _respond(from_name: String, accept: bool) -> void:
+	_request(HTTPClient.METHOD_POST,"/api/friends/respond",{"fromName":from_name,"accept":accept},func(d): _status.text=str(d.message);_refresh_friends())
 
 func _remove_friend(name: String) -> void:
 	_request(HTTPClient.METHOD_DELETE,"/api/friends/"+name.uri_encode(),{},func(_d):_refresh_friends())
@@ -407,12 +469,15 @@ func _draw_room() -> void:
 	var mode_name := "BOMB" if str(st.get("mode", "bomb")) == "bomb" else "TDM"
 	var bots_on := bool(st.get("bots", true))
 	var ts := int(st.get("team_size", 2))
+	var map_i := clampi(int(st.get("map", 0)), 0, MapData.count() - 1)
+	var map_name: String = MapData.get_map(map_i).name
 	var info := Label.new()
-	info.text = "MODE  %s   |   BOTS  %s   |   TEAM  %d v %d" % [mode_name, "ON" if bots_on else "OFF", ts, ts]
+	info.text = "MODE  %s   |   MAP  %s   |   BOTS  %s   |   TEAM  %d v %d" % [mode_name, map_name, "ON" if bots_on else "OFF", ts, ts]
 	_room_panel.add_child(info)
 	if str(room_data.get("host", "")) == username:
 		var srow := HBoxContainer.new()
 		srow.add_child(_button("MODE: " + mode_name, func(): _set_settings({"mode": "tdm" if mode_name == "BOMB" else "bomb"})))
+		srow.add_child(_button("MAP: " + map_name, func(): _set_settings({"map": (map_i + 1) % MapData.count()})))
 		srow.add_child(_button("BOTS: " + ("ON" if bots_on else "OFF"), func(): _set_settings({"bots": not bots_on})))
 		srow.add_child(_button("TEAM: %d" % ts, func(): _set_settings({"team_size": (ts % 5) + 1})))
 		_room_panel.add_child(srow)

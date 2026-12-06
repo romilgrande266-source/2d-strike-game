@@ -666,7 +666,7 @@ func _apply_ticket_settings(s) -> void:
 	lobby_settings["rounds"] = clampi(int(s.get("rounds", 8)), 1, 15)
 	lobby_settings["kill_limit"] = clampi(int(s.get("kill_limit", 30)), 5, 100)
 	lobby_settings["difficulty"] = clampi(int(s.get("difficulty", 2)), 0, 3)
-	lobby_settings["map"] = clampi(int(s.get("map", 0)), 0, 2)
+	lobby_settings["map"] = clampi(int(s.get("map", 0)), 0, MapData.count() - 1)
 	print("DEDICATED_ROOM_SETTINGS mode=%s bots=%s team_size=%d kill_limit=%d" % [mode, str(lobby_settings.bots), int(lobby_settings.team_size), int(lobby_settings.kill_limit)])
 
 ## The online API uses BLUE and RED; the match uses CT and T. Empty means "pick one automatically".
