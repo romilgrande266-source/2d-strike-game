@@ -1,0 +1,17 @@
+# Render Blueprint for the 2D Strike game server (online play without a VPS).
+# Setup, once: Render dashboard > New > Blueprint > pick this repo > Apply.
+# The ticket secret is read from the online API's GAME_TICKET_SECRET, so both services always match.
+services:
+  - type: web
+    name: 2d-strike-game
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerContext: .
+    dockerfilePath: ./dedicated_server/Dockerfile
+    envVars:
+      - key: STRIKE_TICKET_SECRET
+        fromService:
+          type: web
+          name: 2d-strike-online-api
+          envVarKey: GAME_TICKET_SECRET
