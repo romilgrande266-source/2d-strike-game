@@ -26,6 +26,8 @@ const DEFUSE_KIT_TIME := 5.0
 const TDM_TIME := 300.0
 const TDM_RESPAWN := 3.0
 const FFA_COUNTDOWN := 3.0
+const DROP_TIME := 60.0        # seconds a dropped gun stays on the map
+const DROP_PICK_RANGE := 36.0  # how close a soldier must stand to take it with USE
 const ARMS_LADDER := ["glock", "p250", "usp", "mp5", "mac10", "nova", "ak47", "m4a1", "awp", "knife"]
 const START_MONEY := 3000
 const MAX_MONEY := 16000
@@ -75,6 +77,7 @@ var score := {"CT": 0, "T": 0}
 var round_time_left := ROUND_TIME
 var match_time_left := TDM_TIME
 var bomb_state := "carried"     # carried | dropped | planted | defused | exploded
+var weapon_drops: Array = []   # guns on the floor after a kill: {id, p, mag, reserve, t, lock, lock_t}
 var bomb_pos := Vector2.ZERO
 var bomb_timer := 0.0
 var bomb_site := ""
@@ -525,6 +528,7 @@ func _on_connection_lost(reason: String) -> void:
 # ------------------------------------------------------------- round flow
 func start_round() -> void:
 	round_no += 1
+	weapon_drops.clear()
 	phase = "freeze"
 	_first_kill_done = false
 	phase_t = FREEZE_TIME
@@ -609,6 +613,7 @@ func _make_plans() -> void:
 
 func start_tdm() -> void:
 	_first_kill_done = false
+	weapon_drops.clear()
 	phase = "live"
 	match_time_left = TDM_TIME
 	score = {"CT": 0, "T": 0}
@@ -622,6 +627,7 @@ func start_tdm() -> void:
 
 ## Deathmatch / Arms Race: a short countdown, then everybody is live.
 func start_ffa() -> void:
+	weapon_drops.clear()
 	phase = "freeze"
 	_first_kill_done = false
 	phase_t = FFA_COUNTDOWN
@@ -844,6 +850,7 @@ func step(delta: float) -> void:
 		a.tick(delta)
 	_separate_actors()
 	_update_bomb(delta)
+	_update_weapon_drops(delta)
 	_update_nades(delta)
 	_phase_logic(delta)
 	fx.update_fx(delta)
@@ -869,7 +876,7 @@ func client_step(delta: float) -> void:
 	for a in actors:
 		if a == player:
 			if a.alive:
-				a.move_step(delta, false)
+				a.move_step(delta, true)  # our own footsteps are played here; the host's sim never reaches this device
 			var d: float = a.position.distance_to(a.net_target)
 			if d > 160.0:
 				a.position = a.net_target
@@ -1000,6 +1007,51 @@ func defuse_bomb(a) -> void:
 	a.money = mini(MAX_MONEY, a.money + 300)
 	_sfx("defuse")
 	end_round("CT", "Bomb defused")
+
+## A killed soldier leaves his gun behind: the primary, or the secondary when there is no primary.
+func _drop_gun(victim) -> void:
+	var s := 1 if victim.slots.has(1) else (2 if victim.slots.has(2) else 0)
+	if s == 0:
+		return
+	var st: Dictionary = victim.slots[s]
+	weapon_drops.append({"id": str(st.id), "p": victim.position, "mag": int(st.mag), "reserve": int(st.reserve), "t": DROP_TIME, "lock": null, "lock_t": 0.0})
+
+## Host side: counts down the dropped guns and hands one to a soldier who presses USE next to it.
+func _update_weapon_drops(delta: float) -> void:
+	var i := weapon_drops.size() - 1
+	while i >= 0:
+		var d: Dictionary = weapon_drops[i]
+		d.t = float(d.t) - delta
+		d.lock_t = maxf(0.0, float(d.lock_t) - delta)
+		if float(d.t) <= 0.0:
+			weapon_drops.remove_at(i)
+		else:
+			for a in actors:
+				if not a.alive or a.gone or not a.want_use:
+					continue
+				if a.position.distance_to(d.p) >= DROP_PICK_RANGE:
+					continue
+				if d.lock == a and float(d.lock_t) > 0.0:
+					continue  # the soldier who just swapped a gun out cannot grab it straight back
+				weapon_drops.remove_at(i)
+				_take_drop(a, d)
+				break
+		i -= 1
+
+## The soldier takes the gun. A gun already in that slot is left on the floor where he stands.
+func _take_drop(a, d: Dictionary) -> void:
+	var wd: Dictionary = WeaponDB.get_def(str(d.id))
+	var s := int(wd.slot)
+	if s < 1 or s > 2:
+		return
+	if a.slots.has(s):
+		var old: Dictionary = a.slots[s]
+		weapon_drops.append({"id": str(old.id), "p": a.position, "mag": int(old.mag), "reserve": int(old.reserve), "t": DROP_TIME, "lock": a, "lock_t": 1.5})
+	a.slots[s] = {"id": str(d.id), "mag": int(d.mag), "reserve": int(d.reserve)}
+	a.reload_t = 0.0
+	a.switch_slot(s)
+	if a == player:
+		hud.message("Picked up %s" % str(wd.name), "", Color(1, 0.9, 0.5), 1.5)
 
 func _update_bomb(delta: float) -> void:
 	if mode != "bomb":
@@ -1289,6 +1341,7 @@ func apply_damage(target, dmg: float, attacker, wid: String, _hit_pos: Vector2, 
 
 func _kill(victim, killer, wid: String, hs: bool, hit_dir := Vector2.ZERO, power := 0.0) -> void:
 	victim.die(hit_dir, power)
+	_drop_gun(victim)
 	if victim == player:
 		# Dead: no aim line or grenade preview may stay on screen.
 		fx.clear_aim_guide()
@@ -1392,7 +1445,10 @@ func _build_snapshot() -> Array:
 	var acts: Array = []
 	for a in actors:
 		acts.append(a.net_pack())
-	return [m, acts]
+	var drops: Array = []
+	for d in weapon_drops:
+		drops.append([str(d.id), float(d.p.x), float(d.p.y), float(d.t)])
+	return [m, acts, drops]
 
 func _apply_remote_inputs() -> void:
 	for a in actors:
@@ -1469,6 +1525,10 @@ func _apply_snapshot(s: Array) -> void:
 		return
 	var m: Array = s[0]
 	var acts: Array = s[1]
+	if s.size() > 2:
+		weapon_drops = []
+		for e in s[2]:
+			weapon_drops.append({"id": str(e[0]), "p": Vector2(float(e[1]), float(e[2])), "t": float(e[3])})
 	var old_phase := phase
 	phase = str(m[0])
 	phase_t = float(m[1])
@@ -1532,12 +1592,28 @@ func _send_input() -> void:
 ## (and offline play) applies it to the local player directly.
 func request(c: Dictionary) -> void:
 	if is_client:
+		_client_feedback(c)
 		Net.send_cmd(c)
 		if str(c.get("k", "")) == "jump" and player != null:
 			player.start_jump(player.move_dir)
 		return
 	if player != null:
 		_apply_cmd(player, c)
+
+## A client does not run the weapon code (the host does), so its own reload and weapon switch would be silent.
+## Play the local sound at once; the host still decides what really happens.
+func _client_feedback(c: Dictionary) -> void:
+	if player == null or not player.alive:
+		return
+	match str(c.get("k", "")):
+		"reload":
+			if player.can_reload():
+				Sfx.play("reload", 0.7)
+		"slot":
+			if int(c.get("v", 0)) != player.cur_slot:
+				Sfx.play("ui_click", 0.6)
+		"swap", "last":
+			Sfx.play("ui_click", 0.6)
 
 func _apply_cmd(a, c: Dictionary) -> void:
 	match str(c.get("k", "")):

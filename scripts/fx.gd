@@ -4,6 +4,9 @@ extends Node2D
 ##   "world"  - bomb, dropped bomb marker and bomb-site labels
 ##   "fx"     - tracers, particles and explosion rings
 
+const GunIcon = preload("res://scripts/gun_icon.gd")
+const WeaponDB = preload("res://scripts/weapon_db.gd")
+
 var kind := "fx"
 var game
 
@@ -450,10 +453,21 @@ func _draw_fx() -> void:
 		else:
 			draw_circle(p.p, p.s, c)
 
+## Guns on the floor after a kill. Anyone can take one with USE while standing next to it.
+func _draw_weapon_drops(font: Font) -> void:
+	for d in game.weapon_drops:
+		var p: Vector2 = d.p
+		var pulse := 0.5 + 0.5 * sin(game.time * 4.0)
+		draw_circle(p, 14.0 + pulse * 3.0, Color(1, 0.85, 0.3, 0.14))
+		GunIcon.draw_gun(self, str(d.id), p + Vector2(-16.0, -6.0), 0.8)
+		var nm: String = str(WeaponDB.get_def(str(d.id)).name)
+		draw_string(font, p + Vector2(-40.0, 26.0), nm, HORIZONTAL_ALIGNMENT_CENTER, 80, 12, Color(1, 0.9, 0.6, 0.9))
+
 func _draw_world() -> void:
 	if game == null:
 		return
 	var font := ThemeDB.fallback_font
+	_draw_weapon_drops(font)
 	# bomb site labels
 	if game.mode == "bomb":
 		for k in game.map.sites:

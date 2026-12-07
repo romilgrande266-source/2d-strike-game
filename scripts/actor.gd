@@ -230,6 +230,14 @@ func _sync_nade_slot() -> void:
 	else:
 		slots[4] = {"id": str(grenades[0]), "mag": 1, "reserve": 0}
 
+## True when start_reload() would start a reload right now. Clients use it, since they do not run the weapon code.
+func can_reload() -> bool:
+	if reload_t > 0.0:
+		return false
+	var wd := cur_def()
+	var st := cur_state()
+	return not (int(wd.mag) == 0 or int(st.mag) >= int(wd.mag) or int(st.reserve) <= 0)
+
 func start_reload() -> void:
 	if reload_t > 0.0:
 		return
@@ -444,6 +452,7 @@ func _try_fire(edge: bool, wd: Dictionary) -> void:
 		swing_t = 0.22
 		game.melee_attack(self, wd)
 		return
+	# Semi-auto guns need one press per shot; touch players keep hold-to-fire.
 	var click_only := human and (not is_player or not Global.is_touch())
 	if not bool(wd.auto) and click_only and not edge:
 		return

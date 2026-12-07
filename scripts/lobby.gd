@@ -313,7 +313,8 @@ func _refresh_room() -> void:
 	var host := Net.is_host()
 	# Online rooms: the host sets bots, mode, map, teams, rounds, kills and bot level on the online room screen,
 	# so the match settings here are read-only for everyone. Only the LAN host can change them here.
-	var can_edit := host and not Net.is_online()
+	# is_online() is also true for a LAN host (any network role), so the Internet check is the one that counts here.
+	var can_edit := host and not Net.is_online_room()
 	_start_btn.disabled = not host
 	_bots_on.disabled = not can_edit
 	_bots_off.disabled = not can_edit
