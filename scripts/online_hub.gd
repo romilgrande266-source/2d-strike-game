@@ -145,15 +145,11 @@ func _ready() -> void:
 	backrow.add_child(_button("BACK TO MAIN MENU", func(): get_tree().change_scene_to_file("res://scenes/menu.tscn")))
 	_load_config()
 	_refresh_who()
-	if Net.online_leave_pending:
-		# The player left the room from the online game lobby: leave the room on the server, then check the login.
-		Net.online_leave_pending = false
-		if token != "":
-			_status.text = "Leaving the room..."
-			_request(HTTPClient.METHOD_POST, "/api/rooms/leave", {}, func(_d): _resume())
-	elif token != "":
+	if token != "":
 		_status.text = "Checking your saved login as %s..." % username
 		_resume()  # the saved session is checked, so the player does not have to log in again
+	else:
+		Net.online_leave_pending = false  # no session, so there is no room to leave
 	_timer = Timer.new()
 	_timer.wait_time = 15.0
 	_timer.timeout.connect(_poll)
@@ -359,6 +355,17 @@ func _resume() -> void:
 		username = str(p.get("username", username))
 		_refresh_who()
 		_status.text = "Logged in as %s." % username
+		if Net.online_leave_pending:
+			# The player pressed Leave lobby in an Internet room. The server removes them from the room first.
+			Net.online_leave_pending = false
+			_request(HTTPClient.METHOD_POST, "/api/rooms/leave", {}, func(_r):
+				room_data = {}
+				room_id = ""
+				_clear(_room_panel)
+				_status.text = "You left the room."
+				_refresh_friends()
+			)
+			return
 		_restore_room(d)
 		_refresh_friends()
 	)

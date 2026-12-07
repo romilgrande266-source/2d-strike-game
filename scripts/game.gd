@@ -2020,6 +2020,9 @@ func request_leave() -> void:
 		quit_to_menu()
 	elif is_host:
 		_confirm_if_mp("LEAVE MATCH?", "Everyone goes back to the lobby and this match ends. The room stays open.", "LEAVE", func(): Net.return_to_lobby())
+	elif Net.is_online_room():
+		# Internet match: the game server keeps the seat, and the room stays in the Internet hub for JOIN MATCH.
+		_confirm_if_mp("LEAVE MATCH?", "You leave the match. Your seat is kept, so you can JOIN MATCH again from the Internet hub while it runs.", "LEAVE", quit_to_lobby)
 	else:
 		_confirm_if_mp("LEAVE MATCH?", "You leave the match. Your seat is removed, and no bot takes it.", "LEAVE", quit_to_lobby)
 
@@ -2038,10 +2041,13 @@ func _exit_app() -> void:
 	Net.stop()
 	get_tree().quit()
 
+## Leaves a match for the lobby. An Internet match goes back to the Internet hub instead, where the room
+## is still shown and JOIN MATCH brings the player back to their seat.
 func quit_to_lobby() -> void:
+	var online_room := Net.is_online_room()
 	Net.stop()
 	Global.apply_mouse(true)
-	get_tree().change_scene_to_file("res://scenes/lobby.tscn")
+	get_tree().change_scene_to_file("res://scenes/online_hub.tscn" if online_room else "res://scenes/lobby.tscn")
 
 func quit_to_menu() -> void:
 	Profile.flush()

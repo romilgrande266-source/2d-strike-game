@@ -41,11 +41,11 @@ var my_peer := 1
 var net_peer: MultiplayerPeer = null
 var session: Dictionary = {}  # the running match configuration (see _enter_match)
 var in_match := false
-var online_leave_pending := false  # set when the player leaves an online room from the game lobby; the online hub then leaves the room on the server
 var host_ip := ""
 var ticket_secret := ""     # online game server: STRIKE_TICKET_SECRET (empty = room-code mode)
 var _online_ticket := ""    # online client: the ticket from the online API, sent when joining
 var _online_mode := false   # online client: the last join went through join_online
+var online_leave_pending := false  # set when the player leaves an online room from the lobby; the Internet hub then removes them from the room
 var player_name := "Player"
 var ping_ms := -1            # client: round-trip time to the host in ms, -1 = not measured yet
 var _ping_t := 0.0           # client: seconds until the next ping
@@ -166,6 +166,10 @@ func is_client() -> bool:
 
 func is_online() -> bool:
 	return role != "none"
+
+## True when the current (or last) join went through the Internet hub's game ticket, not a LAN room.
+func is_online_room() -> bool:
+	return _online_mode
 
 func _clean(s: String) -> String:
 	var t := s.replace("|", "").strip_edges().substr(0, 14)
