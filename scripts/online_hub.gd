@@ -263,6 +263,7 @@ func _end_session(msg: String) -> void:
 	token = ""
 	room_data = {}
 	room_id = ""
+	Net.online_room_id = ""  # another account on this device must not see this room
 	_clear(_room_panel)
 	_clear(_results)
 	_clear(_friends)
@@ -365,10 +366,7 @@ func _resume() -> void:
 			# The player pressed Leave lobby in an Internet room. The server removes them from the room first.
 			Net.online_leave_pending = false
 			_request(HTTPClient.METHOD_POST, "/api/rooms/leave", {}, func(_r):
-				room_data = {}
-				room_id = ""
-				_clear(_room_panel)
-				_status.text = "You left the room."
+				_show_left_room()
 				_refresh_friends()
 			)
 			return
@@ -468,6 +466,7 @@ func _set_room(r: Dictionary) -> void:
 func _show_room(r: Dictionary) -> void:
 	room_data=r
 	room_id=str(r.get("id",""))
+	Net.online_room_id = room_id
 	_draw_room()
 
 ## The server says which room this player is in. It is still there after a match, so the hub shows it
@@ -586,7 +585,27 @@ func _invite(n: String) -> void:
 func _start_room() -> void:
 	_request(HTTPClient.METHOD_POST,"/api/rooms/start",{},func(d):_set_room(d.room);_status.text=str(d.get("message","Room starting.")))
 func _leave_room() -> void:
-	_request(HTTPClient.METHOD_POST,"/api/rooms/leave",{},func(_d):room_data={};room_id="";_clear(_room_panel);_status.text="Left room.")
+	_request(HTTPClient.METHOD_POST,"/api/rooms/leave",{},func(_d):_show_left_room())
+
+## After leaving, the hub keeps the room ID, so REJOIN ROOM can join it again while it is still in the lobby.
+func _show_left_room() -> void:
+	room_data = {}
+	room_id = ""
+	_clear(_room_panel)
+	if Net.online_room_id == "":
+		_status.text = "You left the room."
+		return
+	_status.text = "You left room %s. Tap REJOIN ROOM to join it again." % Net.online_room_id
+	var l := Label.new()
+	l.text = "ROOM ID  %s    (you left)" % Net.online_room_id
+	_room_panel.add_child(l)
+	_room_panel.add_child(_button("REJOIN ROOM", _rejoin_room))
+
+func _rejoin_room() -> void:
+	_request(HTTPClient.METHOD_POST, "/api/rooms/join", {"id": Net.online_room_id}, func(d):
+		_set_room(d.room)
+		_status.text = "Rejoined room %s." % Net.online_room_id
+	)
 
 func _poll() -> void:
 	if token=="" or _busy:return

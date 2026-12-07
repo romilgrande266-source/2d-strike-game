@@ -22,6 +22,7 @@ var _rooms_box: VBoxContainer
 var _reconnect_btn: Button
 var _ip_label: Label
 var _room_title: Label
+var _title: Label  # top title: LAN or online, see _refresh
 var _roster: VBoxContainer
 var _set_btns := {}
 var _start_btn: Button
@@ -51,6 +52,7 @@ func _ready() -> void:
 	var root := VBoxContainer.new()
 	pc.add_child(root)
 	var title := Label.new()
+	_title = title
 	title.text = "MULTIPLAYER  (LAN, up to 10 players)"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 34)
@@ -247,6 +249,7 @@ func _refresh() -> void:
 	var online := Net.is_online()
 	_menu_box.visible = not online
 	_room_box.visible = online
+	_title.text = "ONLINE MULTIPLAYER SERVER" if (online and Net.is_online_room()) else "MULTIPLAYER  (LAN, up to 10 players)"
 	if online != _last_online:
 		_last_online = online
 		UiFx.pop_in(_room_box if online else _menu_box)
@@ -262,7 +265,10 @@ func _refresh_room() -> void:
 	for s in Net.lobby_seats:
 		if bool(s.get("ready", false)):
 			n_ready += 1
-	_code_label.text = "ROOM ID  %s" % (Net.room_code if Net.is_host() else Net.joined_code)
+	var shown_code := Net.room_code if Net.is_host() else Net.joined_code
+	if Net.is_online_room():
+		shown_code = Net.online_room_id  # an Internet room has its ID from the Internet hub
+	_code_label.text = "ROOM ID  %s" % shown_code
 	var who := "you are the host" if Net.is_host() else "hosted by another player"
 	_room_title.text = "ROOM  -  %s     READY %d/%d" % [who, n_ready, Net.lobby_seats.size()]
 	if Net.is_host():

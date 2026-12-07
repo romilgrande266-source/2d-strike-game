@@ -47,6 +47,7 @@ var _online_ticket := ""    # online client: the ticket from the online API, sen
 var _online_mode := false   # online client: the last join went through join_online
 var online_leave_pending := false  # set when the player leaves an online room from the lobby; the Internet hub then removes them from the room
 var hub_message := ""  # shown on the Internet hub once, after a game server join fails and the hub reopens
+var online_room_id := ""  # the Internet room this player was in last; kept after leaving so REJOIN ROOM can join it again
 var player_name := "Player"
 var ping_ms := -1            # client: round-trip time to the host in ms, -1 = not measured yet
 var _ping_t := 0.0           # client: seconds until the next ping
@@ -402,6 +403,7 @@ func match_ended() -> void:
 
 func host_room(name: String) -> String:
 	stop()
+	_online_mode = false  # a LAN room is not an Internet room, even after an Internet match on this device
 	net_peer = ENetMultiplayerPeer.new()
 	if net_peer.create_server(GAME_PORT, MAX_PLAYERS - 1) != OK:
 		net_peer = null
