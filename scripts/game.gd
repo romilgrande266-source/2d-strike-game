@@ -2063,6 +2063,10 @@ func play_again() -> void:
 		Net.return_to_lobby()
 
 func reconnect() -> void:
+	if Net.is_online_room():
+		# Internet match: the seat is kept, so the Internet hub's JOIN MATCH brings the player back.
+		quit_to_lobby()
+		return
 	var err := Net.retry_join()
 	if err != "":
 		hud.set_recon_status(err)

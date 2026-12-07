@@ -247,6 +247,8 @@ func _rebuild_rooms() -> void:
 
 func _refresh() -> void:
 	var online := Net.is_online()
+	if not online and Net.is_online_room():
+		return  # an Internet room is leaving for the Internet hub: do not flash the LAN menu
 	_menu_box.visible = not online
 	_room_box.visible = online
 	_title.text = "ONLINE MULTIPLAYER SERVER" if (online and Net.is_online_room()) else "MULTIPLAYER  (LAN, up to 10 players)"
@@ -528,6 +530,9 @@ func _digits_only(le: LineEdit) -> void:
 		le.caret_column = digits.length()
 
 func _reconnect() -> void:
+	if Net.is_online_room():
+		UiFx.change_scene(get_tree(), "res://scenes/online_hub.tscn")  # Internet match: JOIN MATCH on the hub
+		return
 	var err := Net.retry_join()
 	_status.text = err if err != "" else "Reconnecting to %s..." % Net.host_ip
 	_refresh()

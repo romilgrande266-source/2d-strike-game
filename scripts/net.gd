@@ -472,7 +472,7 @@ func join_online(address: String, username: String, ticket: String, port: int) -
 ## hotspot restarted, or the host changed network), it follows the room by its Room ID.
 func retry_join() -> String:
 	if _online_mode:
-		return "Go back to the room and tap JOIN ROOM again to get a new game ticket."
+		return "Go back to the Internet hub and tap JOIN MATCH to get a new game ticket."
 	if joined_code != "":
 		var found := _ips_for_code(joined_code)
 		if found.size() == 1:
