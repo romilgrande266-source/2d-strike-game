@@ -121,6 +121,7 @@ func _ready() -> void:
 	_friends = VBoxContainer.new()
 	content.add_child(_friends)
 	content.add_child(_section("INCOMING REQUESTS"))
+	content.add_child(_button("REFRESH REQUESTS", _refresh_friends))  # also clears invites to rooms that are gone or started
 	_requests = VBoxContainer.new()
 	content.add_child(_requests)
 	content.add_child(_section("ROOM MATCHMAKING  /  MAX 10"))
