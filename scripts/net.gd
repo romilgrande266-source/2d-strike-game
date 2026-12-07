@@ -54,7 +54,7 @@ var lobby_seats: Array = []
 var lobby_settings: Dictionary = {"mode": "bomb", "map": 0, "team_size": 5, "rounds": 8, "kill_limit": 30, "difficulty": 1, "bots": true}
 
 var players: Dictionary = {}  # host only: peer id -> {name, token, team, look}
-var held: Dictionary = {}     # host only: token -> {peer, name, team} for seats taken by bots
+var held: Dictionary = {}     # host only: token -> {peer, name, team} for seats kept for a player who left a match (online rejoin)
 var inputs: Dictionary = {}   # host only: peer id -> {v, t}
 
 var snap_serial := 0
@@ -526,8 +526,11 @@ func _on_peer_disconnected(id: int) -> void:
 	inputs.erase(id)
 	var nm := str(p.name)
 	if in_match:
+		if ticket_secret != "":
+			# Online: keep the seat for this login, so the same player can JOIN MATCH again and continue.
+			held[str(p.token)] = {"peer": id, "name": nm, "team": str(p.team)}
 		seat_removed.emit(id, str(p.token))
-		_notice("%s left the match. Their seat stays empty." % nm)
+		_notice("%s left the match. %s" % [nm, "Their seat is kept if they rejoin." if ticket_secret != "" else "Their seat stays empty."])
 	else:
 		_broadcast_lobby()
 		_notice("%s left the room." % nm)
