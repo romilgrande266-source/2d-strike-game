@@ -543,6 +543,12 @@ func _back() -> void:
 	Net.stop()
 	UiFx.change_scene(get_tree(), "res://scenes/menu.tscn")
 
+## The join or the connection failed. An Internet room goes back to the Internet hub, where JOIN MATCH tries
+## again and the room stays in place. A LAN room shows the LAN menu as before.
 func _on_failed(reason: String) -> void:
+	if Net.is_online_room():
+		Net.hub_message = reason + " Then tap JOIN MATCH."
+		UiFx.change_scene(get_tree(), "res://scenes/online_hub.tscn")
+		return
 	_status.text = reason
 	_refresh()

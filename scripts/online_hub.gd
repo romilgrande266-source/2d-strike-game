@@ -150,6 +150,9 @@ func _ready() -> void:
 		_resume()  # the saved session is checked, so the player does not have to log in again
 	else:
 		Net.online_leave_pending = false  # no session, so there is no room to leave
+		if Net.hub_message != "":
+			_status.text = Net.hub_message
+			Net.hub_message = ""
 	_timer = Timer.new()
 	_timer.wait_time = 15.0
 	_timer.timeout.connect(_poll)
@@ -355,6 +358,9 @@ func _resume() -> void:
 		username = str(p.get("username", username))
 		_refresh_who()
 		_status.text = "Logged in as %s." % username
+		if Net.hub_message != "":
+			_status.text = Net.hub_message  # why the match did not start, from the lobby
+			Net.hub_message = ""
 		if Net.online_leave_pending:
 			# The player pressed Leave lobby in an Internet room. The server removes them from the room first.
 			Net.online_leave_pending = false
