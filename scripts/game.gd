@@ -1457,6 +1457,7 @@ func _on_seat_resumed(pid: int, tok: String) -> void:
 	var a = _actor_by_token(tok)
 	if a == null:
 		return
+	a.gone = false  # the seat was emptied when the player left; it is theirs again, so it can respawn
 	a.brain = null
 	a.ctl = "remote"
 	a.human = true

@@ -82,10 +82,19 @@ func _ready() -> void:
 	Net.join_status.connect(func(t): _status.text = t)
 	Net.connection_lost.connect(_on_failed)
 	Net.peer_notice.connect(func(t): _status.text = t)
+	if not Net.countdown_changed.is_connected(_on_countdown):
+		Net.countdown_changed.connect(_on_countdown)
 	_refresh()
 	if not Net.is_online():
 		_apply_view(Net.lobby_view)
 	Net.lobby_view = "wifi"
+
+## Live auto-start countdown from the server. Updates once per second.
+func _on_countdown(secs: int) -> void:
+	if secs > 0:
+		_status.text = "Everyone is ready. The match starts in %d seconds." % secs
+	elif _status.text.begins_with("Everyone is ready"):
+		_status.text = ""
 
 func _btn(text: String, cb: Callable, h := 48.0) -> Button:
 	var b := Button.new()

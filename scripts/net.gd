@@ -13,6 +13,7 @@ signal connection_lost(reason)
 signal peer_notice(text)
 signal seat_removed(peer_id, token)
 signal seat_resumed(peer_id, token)
+signal countdown_changed(secs)
 signal cmd_received(peer_id, cmd)
 signal event_received(ev)
 signal shot_received(d)
@@ -36,6 +37,7 @@ const DEDI_RETRY_S := 15.0      # dedicated server: wait before retrying a start
 var dedicated := false          # true on a headless dedicated server (scripts/dedicated_server.gd)
 var _dedi_start_t := -1.0       # dedicated: seconds until the next automatic match (-1 = not counting)
 var _dedi_end_t := -1.0         # dedicated: seconds until the room returns to the lobby (-1 = not counting)
+var _dedi_shown_secs := 0       # dedicated: last countdown value sent to clients (0 = nothing shown)
 var role := "none"            # none | host | client
 var my_peer := 1
 var net_peer: MultiplayerPeer = null
@@ -384,6 +386,7 @@ func _dedicated_tick(delta: float) -> void:
 		return
 	if in_match or players.is_empty() or not _all_ready():
 		_dedi_start_t = -1.0
+		_set_countdown_shown(0)
 		return
 	if _dedi_start_t < 0.0:
 		_dedi_start_t = DEDI_COUNTDOWN_S
@@ -391,10 +394,23 @@ func _dedicated_tick(delta: float) -> void:
 	_dedi_start_t -= delta
 	if _dedi_start_t < 0.0:
 		_dedi_start_t = -1.0
+		_set_countdown_shown(0)
 		var err := start_match()
 		if err != "":
 			_notice(err)
 			_dedi_start_t = DEDI_RETRY_S
+	else:
+		_set_countdown_shown(int(ceil(_dedi_start_t)))
+
+## Sends the live countdown to every client, but only when the displayed second changes.
+func _set_countdown_shown(secs: int) -> void:
+	if secs == _dedi_shown_secs:
+		return
+	_dedi_shown_secs = secs
+	countdown_changed.emit(secs)
+	for id in players:
+		if id != 1:
+			rpc_countdown.rpc_id(id, secs)
 
 ## Called by the match when it ends. A dedicated server shows the result, then reopens the lobby.
 func match_ended() -> void:
@@ -791,6 +807,11 @@ func _notice(text: String) -> void:
 @rpc("authority", "reliable")
 func rpc_notice(text: String) -> void:
 	peer_notice.emit(text)
+
+## Server -> clients: seconds left before the auto-start (0 = countdown cancelled or started).
+@rpc("authority", "reliable")
+func rpc_countdown(secs: int) -> void:
+	countdown_changed.emit(secs)
 
 # ------------------------------------------------------------ match start / end
 func start_match() -> String:
