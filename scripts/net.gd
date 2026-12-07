@@ -536,8 +536,13 @@ func _on_connection_failed() -> void:
 func _on_server_disconnected() -> void:
 	if role != "client":
 		return
+	var online := _online_mode  # read before stop(), so the right message is used
 	stop()
-	connection_lost.emit("Lost the connection to the host. If the hotspot or Wi-Fi is still on, tap RECONNECT.")
+	if online:
+		# Internet room: the hub has no RECONNECT button, so point to JOIN MATCH instead.
+		connection_lost.emit("Lost the connection to the game server.")
+	else:
+		connection_lost.emit("Lost the connection to the host. If the hotspot or Wi-Fi is still on, tap RECONNECT.")
 
 func _on_peer_connected(_id: int) -> void:
 	pass
