@@ -41,6 +41,7 @@ var my_peer := 1
 var net_peer: MultiplayerPeer = null
 var session: Dictionary = {}  # the running match configuration (see _enter_match)
 var in_match := false
+var online_leave_pending := false  # set when the player leaves an online room from the game lobby; the online hub then leaves the room on the server
 var host_ip := ""
 var ticket_secret := ""     # online game server: STRIKE_TICKET_SECRET (empty = room-code mode)
 var _online_ticket := ""    # online client: the ticket from the online API, sent when joining

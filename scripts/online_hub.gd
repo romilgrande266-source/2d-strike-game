@@ -145,7 +145,13 @@ func _ready() -> void:
 	backrow.add_child(_button("BACK TO MAIN MENU", func(): get_tree().change_scene_to_file("res://scenes/menu.tscn")))
 	_load_config()
 	_refresh_who()
-	if token != "":
+	if Net.online_leave_pending:
+		# The player left the room from the online game lobby: leave the room on the server, then check the login.
+		Net.online_leave_pending = false
+		if token != "":
+			_status.text = "Leaving the room..."
+			_request(HTTPClient.METHOD_POST, "/api/rooms/leave", {}, func(_d): _resume())
+	elif token != "":
 		_status.text = "Checking your saved login as %s..." % username
 		_resume()  # the saved session is checked, so the player does not have to log in again
 	_timer = Timer.new()
@@ -513,9 +519,15 @@ func _draw_room() -> void:
 	var ts := int(st.get("team_size", 2))
 	var map_i := clampi(int(st.get("map", 0)), 0, MapData.count() - 1)
 	var map_name: String = MapData.get_map(map_i).name
+	var rounds_n := int(st.get("rounds", 8))
+	var kill_n := int(st.get("kill_limit", 30))
+	var diff_n := clampi(int(st.get("difficulty", 2)), 0, 3)
 	var info := Label.new()
 	info.text = "MODE  %s   |   MAP  %s   |   BOTS  %s   |   TEAM  %d v %d" % [mode_name, map_name, "ON" if bots_on else "OFF", ts, ts]
 	_room_panel.add_child(info)
+	var info2 := Label.new()
+	info2.text = "ROUNDS  first to %d   |   KILL LIMIT  %d   |   BOT LEVEL  %s" % [rounds_n, kill_n, Global.DIFFICULTY_NAMES[diff_n]]
+	_room_panel.add_child(info2)
 	if str(room_data.get("host", "")) == username:
 		var srow := HBoxContainer.new()
 		srow.add_child(_button("MODE: " + mode_name, func(): _set_settings({"mode": "tdm" if mode_name == "BOMB" else "bomb"})))
@@ -523,6 +535,11 @@ func _draw_room() -> void:
 		srow.add_child(_button("BOTS: " + ("ON" if bots_on else "OFF"), func(): _set_settings({"bots": not bots_on})))
 		srow.add_child(_button("TEAM: %d" % ts, func(): _set_settings({"team_size": (ts % 5) + 1})))
 		_room_panel.add_child(srow)
+		var srow2 := HBoxContainer.new()
+		srow2.add_child(_button("ROUNDS: %d" % rounds_n, func(): _set_settings({"rounds": _next_in([5, 8, 12], rounds_n)})))
+		srow2.add_child(_button("KILLS: %d" % kill_n, func(): _set_settings({"kill_limit": _next_in([20, 30, 50], kill_n)})))
+		srow2.add_child(_button("BOT LEVEL: %s" % Global.DIFFICULTY_NAMES[diff_n], func(): _set_settings({"difficulty": _next_in([0, 1, 2, 3], diff_n)})))
+		_room_panel.add_child(srow2)
 	var teams=HBoxContainer.new()
 	teams.add_child(_button("BLUE TEAM",func():_team("BLUE")))
 	teams.add_child(_button("RED TEAM",func():_team("RED")))
@@ -537,6 +554,11 @@ func _draw_room() -> void:
 		_room_panel.add_child(_button("JOIN MATCH",_join_match))
 	_room_panel.add_child(_button("LEAVE ROOM",_leave_room))
 	_refresh_visibility()
+
+## The next choice after cur in opts (wraps around). An unknown cur starts from the first choice.
+func _next_in(opts: Array, cur: int) -> int:
+	var i := opts.find(cur)
+	return int(opts[(i + 1) % opts.size()])
 
 func _set_settings(patch: Dictionary) -> void:
 	_request(HTTPClient.METHOD_POST, "/api/rooms/settings", patch, func(d): _set_room(d.room))

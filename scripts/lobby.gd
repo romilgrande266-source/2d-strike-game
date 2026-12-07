@@ -31,6 +31,7 @@ var _ip_t := 0.0
 var _bots_on: Button
 var _bots_off: Button
 var _last_online := false
+var _leaving := false  # true while an online room is being left, so the LAN view does not flash
 var _rooms_t := 0.0
 var _code_e: LineEdit
 var _code_label: Label
@@ -244,6 +245,8 @@ func _rebuild_rooms() -> void:
 		_rooms_box.add_child(b)
 
 func _refresh() -> void:
+	if _leaving:
+		return
 	var online := Net.is_online()
 	_menu_box.visible = not online
 	_room_box.visible = online
@@ -294,13 +297,16 @@ func _refresh_room() -> void:
 	else:
 		_hint_label.text = "Bots off: empty seats stay empty. Each team needs at least one player to start."
 	var host := Net.is_host()
+	# Online rooms: the host sets bots, mode, map, teams, rounds, kills and bot level on the online room screen,
+	# so the match settings here are read-only for everyone. Only the LAN host can change them here.
+	var can_edit := host and not Net.is_online()
 	_start_btn.disabled = not host
-	_bots_on.disabled = not host
-	_bots_off.disabled = not host
+	_bots_on.disabled = not can_edit
+	_bots_off.disabled = not can_edit
 	for key in SETTING_KEYS:
 		var b: Button = _set_btns[key]
 		b.text = "%s:   %s" % [SETTING_NAMES[key], _setting_text(key)]
-		b.disabled = not host
+		b.disabled = not can_edit
 
 ## The address other players type to join this room, or the hotspot hint when no network is up.
 func _host_address_text() -> String:
@@ -524,6 +530,13 @@ func _reconnect() -> void:
 	_refresh()
 
 func _leave() -> void:
+	if Net.is_online():
+		# Online room: go back to the online lobby (it leaves the room on the server and checks the login).
+		_leaving = true
+		Net.online_leave_pending = true
+		Net.stop()
+		UiFx.change_scene(get_tree(), "res://scenes/online_hub.tscn")
+		return
 	Net.stop()
 	_status.text = "You left the room."
 	_refresh()
